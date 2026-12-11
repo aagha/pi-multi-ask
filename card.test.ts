@@ -1,9 +1,8 @@
 import { test, expect } from "bun:test";
-import { renderCardText } from "./card";
+import { buildCardLines } from "./card";
 
 const plain = {
   fg: (_c: string, s: string) => s,
-  bg: (_c: string, s: string) => s,
   bold: (s: string) => s,
 };
 
@@ -16,8 +15,7 @@ test("card renders bordered with header, answer, status", () => {
     total: 2,
     nextId: "q2",
   };
-  const lines = renderCardText(d, plain).split("\n");
-  expect(lines.length).toBe(7);
+  const lines = buildCardLines(d, plain, 40);
   expect(lines[0]).toMatch(/^╭─+╮$/);
   expect(lines[1]).toContain("q1 · which dir?");
   expect(lines[3]).toContain("/home/aagha/code/claude");
@@ -25,16 +23,17 @@ test("card renders bordered with header, answer, status", () => {
   expect(lines[6]).toMatch(/^╰─+╯$/);
 });
 
-test("final card has no next id", () => {
+test("long answer wraps within the card width", () => {
   const d = {
-    unitId: "q3",
-    question: "which unit?",
-    answer: "urlshort.service",
-    answered: 3,
-    total: 3,
-    nextId: null,
+    unitId: "q1",
+    question: "did you commit it?",
+    answer: "Yes. The repo has several commits and a clean working tree.",
+    answered: 1,
+    total: 2,
+    nextId: "q2",
   };
-  const text = renderCardText(d, plain);
-  expect(text).toContain("[3 of 3 answered]");
-  expect(text).not.toContain("next:");
+  const lines = buildCardLines(d, plain, 30);
+  for (const l of lines) expect(l.length).toBeLessThanOrEqual(30);
+  expect(lines[0]).toMatch(/^╭─+╮$/);
+  expect(lines[lines.length - 1]).toMatch(/^╰─+╯$/);
 });

@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { splitQuestions } from "./splitter";
-import { renderCardText, type AnswerDetails } from "./card";
+import { Card, type AnswerDetails } from "./card";
 
 interface Unit {
   id: string;
@@ -91,7 +91,7 @@ export default function (pi: ExtensionAPI) {
     renderResult(result, _options, theme, _context) {
       const d = result.details as AnswerDetails;
       if (!d.unitId || !d.answer) return new Text("", 0, 0);
-      return new Text(renderCardText(d, theme), 0, 0);
+      return new Card(d, theme);
     },
   });
 }
