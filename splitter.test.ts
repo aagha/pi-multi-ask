@@ -47,11 +47,11 @@ test("quoted question does not split", () => {
   ]);
 });
 
-test("fenced code block with ? does not split there", () => {
-  const text = "Is it up?\n```\n# is this running?\n```\nWhat port?";
+test("fenced block does not block splitting", () => {
+  const text = "```\n   what port does urlshort bind?\n   which unit restarts it?\n```";
   expect(splitQuestions(text)).toEqual([
-    "Is it up?",
-    "# is this running?\nWhat port?",
+    "what port does urlshort bind?",
+    "which unit restarts it?",
   ]);
 });
 
