@@ -23,9 +23,15 @@ test("multi-line question stays one unit", () => {
   ]);
 });
 
-test("text after the last ? joins the last question", () => {
+test("trailing non-question text is dropped", () => {
   expect(splitQuestions("Is it running?\nshow me the logs")).toEqual([
-    "Is it running?\nshow me the logs",
+    "Is it running?",
+  ]);
+});
+
+test("leading standalone statement is dropped", () => {
+  expect(splitQuestions("reloaded\n\nwhich dir are we working in?")).toEqual([
+    "which dir are we working in?",
   ]);
 });
 
