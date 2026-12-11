@@ -33,6 +33,7 @@ function cleanQuestion(s: string): string {
     .replace(/[ \t]+/g, " ")
     .split("\n")
     .map((l) => l.trim())
+    .filter((l) => !/^(```|~~~)/.test(l))
     .join("\n")
     .trim();
 }

@@ -71,6 +71,14 @@ test("copied card border chars and qN prefix are stripped", () => {
   ]);
 });
 
+test("stray fence marker is dropped", () => {
+  const text = "```\n   did you commit it?\n   it loads by default?";
+  expect(splitQuestions(text)).toEqual([
+    "did you commit it?",
+    "it loads by default?",
+  ]);
+});
+
 test("no question mark returns one unit", () => {
   expect(splitQuestions("Tell me the port and restart command")).toEqual([
     "Tell me the port and restart command",
