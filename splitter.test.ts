@@ -55,11 +55,11 @@ test("fenced code block with ? does not split there", () => {
   ]);
 });
 
-test("indented code with ? does not split there", () => {
-  const text = "Is it up?\n    # is this running?\nWhat port?";
+test("indented question still splits", () => {
+  const text = "q1: did you commit it?\n                   q2: it loads by default?";
   expect(splitQuestions(text)).toEqual([
-    "Is it up?",
-    "# is this running?\nWhat port?",
+    "q1: did you commit it?",
+    "q2: it loads by default?",
   ]);
 });
 

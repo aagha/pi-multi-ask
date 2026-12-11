@@ -1,8 +1,8 @@
 // Deterministic question splitter. A unit is text ending in a top-level `?`.
-// A `?` inside a URL, a quoted string, or a code block (fenced or 4-space indented)
-// is not a split point. A blank-line-separated preamble or trailing line (like
-// "reloaded") is dropped, not joined to a question. A multi-line question (no
-// blank line between its parts) stays one unit.
+// A `?` inside a URL, a quoted string, or a fenced code block is not a split
+// point. A blank-line-separated preamble or trailing line (like "reloaded") is
+// dropped, not joined to a question. A multi-line question (no blank line
+// between its parts) stays one unit.
 
 const SENTINEL = "\u0000";
 
@@ -11,8 +11,6 @@ function mask(text: string): string {
   // fenced code blocks (``` or ~~~)
   s = s.replace(/^```[\s\S]*?^```/gm, (m) => m.replace(/\?/g, SENTINEL));
   s = s.replace(/^~~~[\s\S]*?^~~~/gm, (m) => m.replace(/\?/g, SENTINEL));
-  // indented code lines (4+ spaces or tab)
-  s = s.replace(/^( {4,}|\t)[^\n]*/gm, (m) => m.replace(/\?/g, SENTINEL));
   // URLs (no whitespace)
   s = s.replace(/https?:\/\/[^\s]+/g, (m) => m.replace(/\?/g, SENTINEL));
   // quoted strings (straight and curly)
