@@ -49,6 +49,15 @@ function paragraphStart(text: string, mark: number): number {
   return end;
 }
 
+// A leading escape marker means "don't split this message". Returns the text
+// with the marker stripped, or null when the message has no escape marker.
+export function stripEscapeMarker(text: string): string | null {
+  const trimmed = text.trimStart();
+  const m = trimmed.match(/^[!|]|^>+/);
+  if (!m) return null;
+  return trimmed.slice(m[0].length).trimStart();
+}
+
 export function splitQuestions(text: string): string[] {
   const masked = mask(text);
   const marks: number[] = [];

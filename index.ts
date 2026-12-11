@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { splitQuestions } from "./splitter";
+import { splitQuestions, stripEscapeMarker } from "./splitter";
 import { Card, type AnswerDetails } from "./card";
 
 interface Unit {
@@ -21,6 +21,10 @@ export default function (pi: ExtensionAPI) {
     // Only auto-split a fresh, idle message. Skip extension-injected and mid-stream messages.
     if (event.source !== "interactive" && event.source !== "rpc") return { action: "continue" };
     if (event.streamingBehavior) return { action: "continue" };
+
+    // Escape hatch: a leading `!`, `|`, or one-or-more `>` means "don't split".
+    const escaped = stripEscapeMarker(event.text);
+    if (escaped !== null) return { action: "transform", text: escaped };
 
     const units = splitQuestions(event.text);
     if (units.length < 2) return { action: "continue" };

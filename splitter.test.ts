@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { splitQuestions } from "./splitter";
+import { splitQuestions, stripEscapeMarker } from "./splitter";
 
 test("three questions on separate lines", () => {
   const text = "Is the service running?\nWhat port does it bind?\nWhich unit restarts it?";
@@ -77,6 +77,18 @@ test("stray fence marker is dropped", () => {
     "did you commit it?",
     "it loads by default?",
   ]);
+});
+
+test("escape markers are stripped", () => {
+  expect(stripEscapeMarker("!feedback?")).toBe("feedback?");
+  expect(stripEscapeMarker("|feedback?")).toBe("feedback?");
+  expect(stripEscapeMarker(">feedback?")).toBe("feedback?");
+  expect(stripEscapeMarker(">>>feedback?")).toBe("feedback?");
+  expect(stripEscapeMarker("   !feedback?")).toBe("feedback?");
+});
+
+test("no escape marker returns null", () => {
+  expect(stripEscapeMarker("plain question?")).toBeNull();
 });
 
 test("no question mark returns one unit", () => {

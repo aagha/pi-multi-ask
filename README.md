@@ -48,6 +48,12 @@ is the urlshort service running? what port does it bind? which unit restarts it?
 
 Each question is answered in its own card, in order, as it becomes ready.
 
+To skip splitting, start the message with `!`, `|`, or one or more `>`:
+
+```
+!this has a ? but it is one message, not questions
+```
+
 ## How it works
 
 - The `input` handler splits the message on `?` and injects the question list.
