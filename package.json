@@ -8,10 +8,21 @@
   "pi": {
     "extensions": ["./index.ts"]
   },
+  "files": [
+    "index.ts",
+    "splitter.ts",
+    "card.ts",
+    "README.md",
+    "assets/cards.png"
+  ],
   "scripts": {
     "test": "bun test",
     "demo": "bun run demo.ts",
     "screenshot": "python3 scripts/screenshot.py"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
   },
   "devDependencies": {
     "@earendil-works/pi-tui": "1.9.0"
