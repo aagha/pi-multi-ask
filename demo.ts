@@ -7,7 +7,6 @@ const theme = {
     const code = color === "warning" ? 33 : color === "success" ? 32 : 39;
     return `\x1b[${code}m${s}\x1b[39m`;
   },
-  bg: (_color: string, s: string) => `\x1b[40m${s}\x1b[49m`,
   bold: (s: string) => `\x1b[1m${s}\x1b[22m`,
 };
 
@@ -18,9 +17,6 @@ const samples = [
 ];
 
 for (const d of samples) {
-  const text = renderCardText(d, theme);
-  // Simulate the Box background: apply bg to each line.
-  const lines = text.split("\n").map((l) => theme.bg("customMessageBg", l));
-  console.log(lines.join("\n"));
+  console.log(renderCardText(d, theme));
   console.log("");
 }
