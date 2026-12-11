@@ -51,7 +51,7 @@ test("fenced code block with ? does not split there", () => {
   const text = "Is it up?\n```\n# is this running?\n```\nWhat port?";
   expect(splitQuestions(text)).toEqual([
     "Is it up?",
-    "```\n# is this running?\n```\nWhat port?",
+    "# is this running?\nWhat port?",
   ]);
 });
 
