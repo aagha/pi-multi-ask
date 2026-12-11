@@ -12,8 +12,6 @@ Ask pi two or three questions in a single message and you get one unbroken wall 
 
 Worse, you cannot act on an answer that is already ready while the rest are still running — you have to wait for the whole message to finish.
 
-![Three answer cards rendered in the pi terminal](assets/cards.png)
-
 ## What it does
 
 pi-multi-ask splits your message on each `?`, answers one question at a time, and delivers each answer as its own card the moment it is ready. A status line on each card shows progress:
@@ -23,6 +21,8 @@ pi-multi-ask splits your message on each `?`, answers one question at a time, an
 ```
 
 Questions are extracted cleanly: indentation, copy-pasted card borders, `q1:` prefixes, and stray code fences are all stripped, so the card echoes just the question.
+
+![Three answer cards rendered in the pi terminal](assets/cards.png)
 
 ## Install
 
