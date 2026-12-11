@@ -1,21 +1,71 @@
 # pi-multi-ask
 
-Split a multi-question prompt into per-question answer cards for the pi coding agent.
+Answer every question in one message, one card at a time.
 
-Send several questions in one message. Each question becomes its own card, answered and delivered as soon as it is ready, with a status line showing progress.
+![Three answer cards rendered in the pi terminal](assets/cards.png)
 
-## Status
+## Problem
 
-Phase 1 (single turn, sequential, no mid-flight steering). In development.
+Ask pi two or three questions in a single message and you get one unbroken wall of text. There is no boundary between the answers, so you cannot tell:
 
-## Structure
+- where one answer ends and the next begins,
+- which question is still being worked on,
+- that pi silently skipped one of them.
 
-- `index.ts` - extension entry
-- `splitter.ts` - deterministic question splitter
-- `splitter.test.ts` - splitter tests
+Worse, you cannot act on an answer that is already ready while the rest are still running — you have to wait for the whole message to finish.
 
-## Test
+## What it does
+
+pi-multi-ask splits your message on each `?`, answers one question at a time, and delivers each answer as its own card the moment it is ready. A status line on each card shows progress:
+
+```
+[1 of 3 answered] next: q2
+```
+
+Questions are extracted cleanly: indentation, copy-pasted card borders, `q1:` prefixes, and stray code fences are all stripped, so the card echoes just the question.
+
+## Install
 
 ```bash
-bun test
+pi install git:github.com/aagha/pi-multi-ask
 ```
+
+Or, for a local checkout, symlink the repo into the extensions directory:
+
+```bash
+ln -s /path/to/pi-multi-ask ~/.pi/agent/extensions/pi-multi-ask
+```
+
+Run `/reload`. The extension loads automatically in every session.
+
+## Use
+
+Type two or more questions in one message:
+
+```
+is the urlshort service running? what port does it bind? which unit restarts it?
+```
+
+Each question is answered in its own card, in order, as it becomes ready.
+
+## How it works
+
+- The `input` handler splits the message on `?` and injects the question list.
+- The `deliver_answer` tool renders one card per answer.
+- Cards wrap to the terminal width and show a `[n of N answered]` progress line.
+
+## Development
+
+```bash
+bun test          # 15 tests (splitter + card)
+bun run demo      # print the cards in your terminal
+bun run screenshot # regenerate assets/cards.png
+```
+
+| File | Purpose |
+|---|---|
+| `index.ts` | extension entry: input split + `deliver_answer` tool |
+| `splitter.ts` | deterministic question splitter |
+| `card.ts` | width-aware card renderer |
+| `demo.ts` | terminal preview of the cards |
+| `scripts/screenshot.py` | renders the README screenshot |

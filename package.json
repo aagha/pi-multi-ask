@@ -4,9 +4,14 @@
   "description": "Split a multi-question prompt into per-question answer cards for the pi coding agent",
   "type": "module",
   "license": "MIT",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
   "scripts": {
     "test": "bun test",
-    "demo": "bun run demo.ts"
+    "demo": "bun run demo.ts",
+    "screenshot": "python3 scripts/screenshot.py"
   },
   "devDependencies": {
     "@earendil-works/pi-tui": "1.9.0"
