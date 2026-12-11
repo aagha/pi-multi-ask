@@ -15,12 +15,59 @@ interface Batch {
 }
 
 let batch: Batch | null = null;
+let advanceTimer: ReturnType<typeof setTimeout> | null = null;
+
+const ADVANCE_MS = 3000;
+
+function cancelAdvance() {
+  if (advanceTimer) {
+    clearTimeout(advanceTimer);
+    advanceTimer = null;
+  }
+}
+
+const NEXT_CMD = /^(next|continue|go|n)$/i;
 
 export default function (pi: ExtensionAPI) {
+  function scheduleAdvance() {
+    cancelAdvance();
+    advanceTimer = setTimeout(() => {
+      advanceTimer = null;
+      if (!batch) return;
+      const next = batch.units.find((u) => u.status === "queued");
+      if (!next) return;
+      pi.sendMessage(
+        {
+          customType: "pi-multi-ask-advance",
+          content: `Answer ${next.id}: ${next.text}. Call deliver_answer with unitId "${next.id}".`,
+          display: false,
+        },
+        { triggerTurn: true, deliverAs: "steer" },
+      );
+    }, ADVANCE_MS);
+  }
+
   pi.on("input", async (event, ctx) => {
-    // Only auto-split a fresh, idle message. Skip extension-injected and mid-stream messages.
     if (event.source !== "interactive" && event.source !== "rpc") return { action: "continue" };
     if (event.streamingBehavior) return { action: "continue" };
+
+    // Mid-batch: a batch is active and not finished. Treat input as "next" or steering.
+    if (batch && batch.units.some((u) => u.status === "queued")) {
+      cancelAdvance();
+      const next = batch.units.find((u) => u.status === "queued");
+      if (!next) return { action: "continue" };
+
+      if (NEXT_CMD.test(event.text.trim())) {
+        return {
+          action: "transform",
+          text: `Answer ${next.id}: ${next.text}. Call deliver_answer with unitId "${next.id}".`,
+        };
+      }
+      return {
+        action: "transform",
+        text: `Steering: ${event.text}\n\nAnswer ${next.id}: ${next.text}, incorporating the steering above. Call deliver_answer with unitId "${next.id}".`,
+      };
+    }
 
     // Escape hatch: a leading `!`, `|`, or one-or-more `>` means "don't split".
     const escaped = stripEscapeMarker(event.text);
@@ -30,12 +77,12 @@ export default function (pi: ExtensionAPI) {
     if (units.length < 2) return { action: "continue" };
 
     batch = { units: units.map((text, i) => ({ id: `q${i + 1}`, text, status: "queued" })) };
-    const ids = batch.units.map((u) => u.id).join(", ");
     const listing = batch.units.map((u) => `${u.id}: ${u.text}`).join("\n");
+    const first = batch.units[0];
 
     return {
       action: "transform",
-      text: `${event.text}\n\nAnswer the ${units.length} questions above one at a time, in this order: ${ids}. For each question call the deliver_answer tool exactly once: set unitId to the question id and answer to the complete answer. Do not write any answer in prose; every answer must go through deliver_answer.\n\nQuestions:\n${listing}`,
+      text: `${event.text}\n\nAnswer the ${units.length} questions below one at a time. Answer ${first.id} now: call deliver_answer with unitId "${first.id}" and the complete answer. Then stop — do not answer the rest yet; each will be prompted separately.\n\nQuestions:\n${listing}`,
     };
   });
 
@@ -46,7 +93,7 @@ export default function (pi: ExtensionAPI) {
       "Deliver the answer to one question from a multi-question batch. Call once per question, in order, with the full answer text.",
     promptSnippet: "Deliver the answer to one split question",
     promptGuidelines: [
-      "Use deliver_answer to deliver each answer in a multi-question batch. One call per unitId, in order. Put the complete answer in the answer parameter; do not write answers in prose while a batch is active.",
+      "Use deliver_answer to deliver one answer per turn in a multi-question batch. Put the complete answer in the answer parameter. Answer only one unitId per turn; after calling deliver_answer, stop and let the next question be prompted.",
     ],
     parameters: Type.Object({
       unitId: Type.String({ description: "The question id, e.g. q1" }),
@@ -80,13 +127,17 @@ export default function (pi: ExtensionAPI) {
         nextId: next ? next.id : null,
       };
 
-      const contentText = next
-        ? `${unit.id} answered. Next: ${next.id} — ${next.text}. Call deliver_answer for ${next.id}.`
-        : `All ${total} questions answered.`;
+      if (next) {
+        scheduleAdvance();
+        return {
+          content: [{ type: "text", text: `${unit.id} answered.` }],
+          details,
+          terminate: true,
+        };
+      }
 
-      if (!next) batch = null;
-
-      return { content: [{ type: "text", text: contentText }], details };
+      batch = null;
+      return { content: [{ type: "text", text: `All ${total} questions answered.` }], details };
     },
     renderShell: "self",
     renderCall(_args, _theme, _context) {

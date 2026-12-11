@@ -46,7 +46,7 @@ Type two or more questions in one message:
 is the urlshort service running? what port does it bind? which unit restarts it?
 ```
 
-Each question is answered in its own card, in order, as it becomes ready.
+Each question is answered in its own card, in order. After each card there is a short pause: reply to steer the next question (your reply becomes context), say `next` to advance now, or do nothing and it auto-advances.
 
 To skip splitting, start the message with `!`, `|`, or one or more `>`:
 
@@ -57,7 +57,8 @@ To skip splitting, start the message with `!`, `|`, or one or more `>`:
 ## How it works
 
 - The `input` handler splits the message on `?` and injects the question list.
-- The `deliver_answer` tool renders one card per answer.
+- The `deliver_answer` tool renders one card per answer, then ends the turn.
+- After a short pause the next question is prompted; a reply in that window becomes steering.
 - Cards wrap to the terminal width and show a `[n of N answered]` progress line.
 
 ## Development
