@@ -2,6 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Box, Container, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { splitQuestions } from "./splitter";
+import { renderCardText, type AnswerDetails } from "./card";
 
 interface Unit {
   id: string;
@@ -11,15 +12,6 @@ interface Unit {
 
 interface Batch {
   units: Unit[];
-}
-
-interface AnswerDetails {
-  unitId: string;
-  question: string;
-  answer: string;
-  answered: number;
-  total: number;
-  nextId: string | null;
 }
 
 let batch: Batch | null = null;
@@ -99,27 +91,8 @@ export default function (pi: ExtensionAPI) {
     renderResult(result, _options, theme, _context) {
       const d = result.details as AnswerDetails;
       if (!d.unitId || !d.answer) return new Text("", 0, 0);
-
-      const headerText = `${d.unitId} · ${d.question}`;
-      const statusText = `[${d.answered} of ${d.total} answered]${d.nextId ? ` next: ${d.nextId}` : ""}`;
-      const bodyLines = d.answer.split("\n");
-      const innerW = Math.max(headerText.length, statusText.length, ...bodyLines.map((l) => l.length));
-
-      const border = (s: string) => theme.fg("warning", s);
-      const pad = (n: number) => " ".repeat(n);
-      const out: string[] = [];
-      out.push(border(`╭${"─".repeat(innerW + 2)}╮`));
-      out.push(`${border("│")} ${theme.bold(headerText)}${pad(innerW - headerText.length)} ${border("│")}`);
-      out.push(`${border("│")}${pad(innerW + 2)}${border("│")}`);
-      for (const line of bodyLines) {
-        out.push(`${border("│")} ${line}${pad(innerW - line.length)} ${border("│")}`);
-      }
-      out.push(`${border("│")}${pad(innerW + 2)}${border("│")}`);
-      out.push(`${border("│")} ${theme.fg(d.nextId ? "warning" : "success", statusText)}${pad(innerW - statusText.length)} ${border("│")}`);
-      out.push(border(`╰${"─".repeat(innerW + 2)}╯`));
-
       const box = new Box(1, 1, (t) => theme.bg("customMessageBg", t));
-      box.addChild(new Text(out.join("\n"), 0, 0));
+      box.addChild(new Text(renderCardText(d, theme), 0, 0));
       return box;
     },
   });
