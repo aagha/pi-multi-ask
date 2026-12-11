@@ -58,8 +58,16 @@ test("fenced code block with ? does not split there", () => {
 test("indented question still splits", () => {
   const text = "q1: did you commit it?\n                   q2: it loads by default?";
   expect(splitQuestions(text)).toEqual([
-    "q1: did you commit it?",
-    "q2: it loads by default?",
+    "did you commit it?",
+    "it loads by default?",
+  ]);
+});
+
+test("copied card border chars and qN prefix are stripped", () => {
+  const text = "q1: did you commit it? │\n│ q2: it loads by default?";
+  expect(splitQuestions(text)).toEqual([
+    "did you commit it?",
+    "it loads by default?",
   ]);
 });
 

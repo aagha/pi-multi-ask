@@ -22,6 +22,21 @@ function hasContent(unit: string): boolean {
   return unit.replace(/[?!.\s]/g, "").length > 0;
 }
 
+// Normalize an extracted question: strip card border chars copied from the
+// rendered card, drop a leading "qN:" / "qN ·" prefix (the card header already
+// shows the id), and collapse horizontal whitespace. Newlines are preserved so
+// a multi-line question stays intact.
+function cleanQuestion(s: string): string {
+  return s
+    .replace(/[│─╭╮╰╯]/g, " ")
+    .replace(/^\s*q\d+\s*[:.)·-]\s*/i, "")
+    .replace(/[ \t]+/g, " ")
+    .split("\n")
+    .map((l) => l.trim())
+    .join("\n")
+    .trim();
+}
+
 // Start of the paragraph (after the last blank line) containing `mark`, so a
 // standalone preamble line before the first question is not joined to it.
 function paragraphStart(text: string, mark: number): number {
@@ -49,7 +64,7 @@ export function splitQuestions(text: string): string[] {
     // A unit ends at its `?`. The first unit starts at its paragraph (dropping a
     // blank-line-separated preamble); later units start right after the previous `?`.
     const start = i === 0 ? paragraphStart(text, marks[0]) : marks[i - 1] + 1;
-    const unit = text.slice(start, marks[i] + 1).trim();
+    const unit = cleanQuestion(text.slice(start, marks[i] + 1));
     if (hasContent(unit)) units.push(unit);
   }
   return units;
