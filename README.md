@@ -2,8 +2,6 @@
 
 Answer every question in one message, one card at a time.
 
-![Three answer cards rendered in the pi terminal](assets/cards.png)
-
 ## Problem
 
 Ask pi two or three questions in a single message and you get one unbroken wall of text. There is no boundary between the answers, so you cannot tell:
@@ -13,6 +11,8 @@ Ask pi two or three questions in a single message and you get one unbroken wall 
 - that pi silently skipped one of them.
 
 Worse, you cannot act on an answer that is already ready while the rest are still running — you have to wait for the whole message to finish.
+
+![Three answer cards rendered in the pi terminal](assets/cards.png)
 
 ## What it does
 
