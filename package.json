@@ -1,6 +1,6 @@
 {
   "name": "pi-multi-ask",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Split a multi-question prompt into per-question answer cards for the pi coding agent",
   "type": "module",
   "license": "MIT",
