@@ -36,16 +36,31 @@ export default function (pi: ExtensionAPI) {
       if (!batch) return;
       const next = batch.units.find((u) => u.status === "queued");
       if (!next) return;
-      pi.sendMessage(
-        {
-          customType: "pi-multi-ask-advance",
-          content: `Answer ${next.id}: ${next.text}. Call deliver_answer with unitId "${next.id}".`,
-          display: false,
-        },
-        { triggerTurn: true, deliverAs: "steer" },
-      );
+      // A reload tears down this instance but leaves its timer armed, so the
+      // callback would call a stale pi and throw straight out of the event loop
+      // (2026-12-11: /reload during a batch exited the process). The shutdown
+      // handler below cancels it; this guard covers the race.
+      try {
+        pi.sendMessage(
+          {
+            customType: "pi-multi-ask-advance",
+            content: `Answer ${next.id}: ${next.text}. Call deliver_answer with unitId "${next.id}".`,
+            display: false,
+          },
+          { triggerTurn: true, deliverAs: "steer" },
+        );
+      } catch {
+        // Stale after a reload: the batch went with the old instance.
+      }
     }, ADVANCE_MS);
   }
+
+  // "reload", "quit" and session replacement all tear this instance down. A
+  // live advance timer must go with it, or it fires into a stale pi.
+  pi.on("session_shutdown", () => {
+    cancelAdvance();
+    batch = null;
+  });
 
   pi.on("input", async (event, ctx) => {
     if (event.source !== "interactive" && event.source !== "rpc") return { action: "continue" };
