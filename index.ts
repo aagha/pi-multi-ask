@@ -1,4 +1,4 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { getMarkdownTheme, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { splitQuestions, stripEscapeMarker } from "./splitter";
@@ -161,7 +161,7 @@ export default function (pi: ExtensionAPI) {
     renderResult(result, _options, theme, _context) {
       const d = result.details as AnswerDetails;
       if (!d.unitId || !d.answer) return new Text("", 0, 0);
-      return new Card(d, theme);
+      return new Card(d, theme, getMarkdownTheme());
     },
   });
 }

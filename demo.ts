@@ -1,6 +1,7 @@
 // Print the answer cards with ANSI colors, to check the look without a full pi
 // session. Run with: bun run demo
 import { buildCardLines } from "./card";
+import type { MarkdownTheme } from "@earendil-works/pi-tui";
 
 const theme = {
   fg: (color: string, s: string) => {
@@ -8,6 +9,23 @@ const theme = {
     return `\x1b[${code}m${s}\x1b[39m`;
   },
   bold: (s: string) => `\x1b[1m${s}\x1b[22m`,
+};
+
+const markdownTheme: MarkdownTheme = {
+  heading: (s) => `\x1b[1m${s}\x1b[22m`,
+  link: (s) => s,
+  linkUrl: (s) => s,
+  code: (s) => s,
+  codeBlock: (s) => s,
+  codeBlockBorder: (s) => s,
+  quote: (s) => s,
+  quoteBorder: (s) => s,
+  hr: (s) => s,
+  listBullet: (s) => s,
+  bold: (s) => `\x1b[1m${s}\x1b[22m`,
+  italic: (s) => `\x1b[3m${s}\x1b[23m`,
+  strikethrough: (s) => s,
+  underline: (s) => s,
 };
 
 const samples = [
@@ -18,6 +36,6 @@ const samples = [
 
 const WIDTH = 60;
 for (const d of samples) {
-  console.log(buildCardLines(d, theme, WIDTH).join("\n"));
+  console.log(buildCardLines(d, theme, markdownTheme, WIDTH).join("\n"));
   console.log("");
 }

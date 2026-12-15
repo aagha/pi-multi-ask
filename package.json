@@ -1,6 +1,6 @@
 {
   "name": "pi-multi-ask",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Split one multi-question message into per-question answer cards for the pi coding agent, with auto-advance, mid-flight steering, and escape markers.",
   "type": "module",
   "license": "MIT",
@@ -26,10 +26,12 @@
     "screenshot": "python3 scripts/screenshot.py"
   },
   "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*",
     "typebox": "*"
   },
   "devDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "1.9.0"
   }
 }
