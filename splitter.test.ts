@@ -30,14 +30,13 @@ test("trailing non-question text becomes its own unit", () => {
   ]);
 });
 
-test("leading standalone statement becomes its own unit", () => {
+test("a leading standalone statement is context, not a unit", () => {
   expect(splitQuestions("reloaded\n\nwhich dir are we working in?")).toEqual([
-    "reloaded",
     "which dir are we working in?",
   ]);
 });
 
-test("question-less imperative and declarative asks are never dropped", () => {
+test("imperative tasks and questions are units; declarative context is dropped", () => {
   const text = [
     "examine /home/aagha/code/claude/projects/c1-c7-candles and see if it's structured like this",
     "",
@@ -49,10 +48,46 @@ test("question-less imperative and declarative asks are never dropped", () => {
   ].join("\n");
   expect(splitQuestions(text)).toEqual([
     "examine /home/aagha/code/claude/projects/c1-c7-candles and see if it's structured like this",
-    "i have a problem on a project using Hermes where I'm using deepseek flash and want to switch to pro. I want to see if there's a way to switch back and forth.",
     "is there an existing skill out there already aimed at this?",
     "how would we structure this so we don't have doc drift?",
   ]);
+});
+
+test("preamble and acknowledgement never become cards", () => {
+  const text = [
+    "so a turn might look like",
+    "",
+    "- do x",
+    "- question 1 (q1)",
+    "- acknowledgement",
+    "- q2",
+    "- do y",
+    "- q3",
+    "",
+    "in this case, we need to discuss what to do. The ack does not need a card. each question does. I think a task (do x|y) should too.",
+  ].join("\n");
+  expect(splitQuestions(text)).toEqual([
+    "do x",
+    "question 1 (q1)",
+    "q2",
+    "do y",
+    "q3",
+  ]);
+});
+
+test("a large exploratory prompt with no asks yields no units", () => {
+  const text = [
+    "the repo layout is flat.",
+    "",
+    "the scripts folder has 90 files.",
+    "",
+    "the knowledge base is 81 KB.",
+  ].join("\n");
+  expect(splitQuestions(text)).toEqual([]);
+});
+
+test("a task and a question together are two units", () => {
+  expect(splitQuestions("do x\n\nwhat is the port?")).toEqual(["do x", "what is the port?"]);
 });
 
 test("blockquote paragraphs are context, never questions", () => {
@@ -65,16 +100,12 @@ test("a message that starts with a blockquote still splits", () => {
   expect(splitQuestions(text)).toEqual(["examine the folder", "is it structured like this?"]);
 });
 
-test("URL query string does not split", () => {
-  expect(splitQuestions("https://example.com/search?q=x")).toEqual([
-    "https://example.com/search?q=x",
-  ]);
+test("URL query string is context, not a question", () => {
+  expect(splitQuestions("https://example.com/search?q=x")).toEqual([]);
 });
 
-test("quoted question does not split", () => {
-  expect(splitQuestions('He said "is it running?" then left')).toEqual([
-    'He said "is it running?" then left',
-  ]);
+test("quoted question is context, not a question", () => {
+  expect(splitQuestions('He said "is it running?" then left')).toEqual([]);
 });
 
 test("fenced block does not block splitting", () => {

@@ -97,7 +97,7 @@ export default function (pi: ExtensionAPI) {
 
     return {
       action: "transform",
-      text: `${event.text}\n\nAnswer the ${units.length} questions below one at a time. Answer ${first.id} now: call deliver_answer with unitId "${first.id}" and the complete answer. Then stop — do not answer the rest yet; each will be prompted separately.\n\nQuestions:\n${listing}`,
+      text: `${event.text}\n\nAnswer the ${units.length} items below one at a time. Answer ${first.id} now: call deliver_answer with unitId "${first.id}" and the complete answer. Then stop — do not answer the rest yet; each will be prompted separately.\n\nItems:\n${listing}`,
     };
   });
 

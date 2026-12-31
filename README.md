@@ -14,7 +14,7 @@ Worse, you cannot act on an answer that is already ready while the rest are stil
 
 ## What it does
 
-pi-multi-ask splits your message into one question per blank-line-separated paragraph (further split on each `?` inside a paragraph), answers one question at a time, and delivers each answer as its own card the moment it is ready. A question with no `?` is still an ask, never dropped; blockquote (`>`) paragraphs are treated as quoted context, not questions. A status line on each card shows progress:
+pi-multi-ask splits your message into asks: bullet or numbered list items become one ask each, otherwise blank-line-separated paragraphs are split on each `?`. Each candidate is classified as a question, a task, or context; only questions and tasks become cards, while preambles, acknowledgements, quoted prose and plain statements are dropped as context. A `?`-less imperative is a task, never dropped; blockquote (`>`) paragraphs are quoted context. A status line on each card shows progress:
 
 ```
 [1 of 3 answered] next: q2
@@ -56,15 +56,15 @@ To skip splitting, start the message with `!` or `|`:
 
 ## How it works
 
-- The `input` handler splits the message by paragraph and `?`-marks and injects the question list; a fail-loud check refuses to split if any paragraph could go uncovered.
+- The `input` handler splits the message into candidate asks, keeps only questions and tasks (context is dropped), and injects the list when at least two asks remain.
 - The `deliver_answer` tool renders one card per answer, then ends the turn.
-- After a short pause the next question is prompted; a reply in that window becomes steering.
+- After a short pause the next ask is prompted; a reply in that window becomes steering.
 - Cards wrap to the terminal width and show a `[n of N answered]` progress line.
 
 ## Development
 
 ```bash
-bun test          # 24 tests (splitter + card)
+bun test          # 27 tests (splitter + card)
 bun run demo      # print the cards in your terminal
 bun run screenshot # regenerate assets/cards.png
 ```

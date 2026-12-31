@@ -1,11 +1,12 @@
-// Deterministic question splitter. Each blank-line-separated paragraph is one
-// ask; a paragraph containing top-level `?` marks splits at each mark (a `?`
-// inside a URL or a quoted string is not a split point, and blockquote `>`
-// paragraphs are context, never asks). A `?`-less paragraph is one whole unit,
-// and any text after the last mark becomes its own unit, so an ask with no `?`
-// is never silently dropped. Fenced and stray ``` / ~~~ lines are dropped, not
-// treated as code, so a message pasted inside a fence still splits. A
-// multi-line question (no blank line between its parts) stays one unit.
+// Deterministic ask splitter. A message is split into candidate asks: bullets or
+// numbered list items are one ask each; otherwise blank-line-separated paragraphs
+// are split on top-level `?` marks. Each candidate is then classified as a
+// QUESTION, a TASK, or CONTEXT. Only question and task candidates become units;
+// context (preamble, acknowledged notes, quoted prose, pure statements) is
+// dropped, so a large descriptive prompt does not explode into one card per
+// section. Blockquote `>` paragraphs are always context. A `?`-less imperative
+// paragraph is a task, never dropped. Fenced and stray ``` / ~~~ lines are
+// dropped, not treated as code, so a message pasted inside a fence still splits.
 
 const SENTINEL = "\u0000";
 
@@ -29,6 +30,7 @@ function hasContent(unit: string): boolean {
 function cleanQuestion(s: string): string {
   return s
     .replace(/[│─╭╮╰╯]/g, " ")
+    .replace(/^\s*(?:[-*+•]|\d+[.)]|\(\d+\))\s+/, "")
     .replace(/^\s*q\d+\s*[:.)·-]\s*/i, "")
     .replace(/[ \t]+/g, " ")
     .split("\n")
@@ -59,6 +61,58 @@ function isBlockquote(para: string): boolean {
   return lines.length > 0 && lines.every((l) => /^\s*>/.test(l));
 }
 
+const LIST_ITEM = /^\s*(?:[-*+•]|\d+[.)]|\(\d+\))\s+/;
+
+// Split a paragraph into list items when it contains any bullet/numbered line.
+// A leading non-item line stays its own candidate; continuation lines belong to
+// the item above them.
+function listItems(para: string): string[] | null {
+  const lines = para.split("\n");
+  if (!lines.some((l) => LIST_ITEM.test(l))) return null;
+  const items: string[] = [];
+  let cur: string[] | null = null;
+  for (const line of lines) {
+    if (LIST_ITEM.test(line)) {
+      if (cur) items.push(cur.join("\n"));
+      cur = [line];
+    } else if (cur) {
+      cur.push(line);
+    } else if (line.trim()) {
+      items.push(line);
+    }
+  }
+  if (cur) items.push(cur.join("\n"));
+  return items;
+}
+
+const QUESTION_START =
+  /^(what|why|how|when|where|who|which|whose|whom|is|are|was|were|do|does|did|can|could|should|would|will|shall|have|has|had|may|might|must)\b/i;
+
+const TASK_VERBS =
+  "do|run|fix|update|add|remove|delete|check|examine|show|give|list|compare|evaluate|create|write|read|open|look|tell|send|build|test|commit|push|install|restart|explain|answer|find|make|move|rename|copy|set|enable|disable|implement|review|verify|confirm|describe|summarize|summarise|draft|schedule|call|keep|stop|use|try|ensure|take|analyze|analyse|investigate|debug|diagnose|plan|design|refactor|clean|deploy|publish|sync|pull|fetch|load|save|print|report|acknowledge";
+
+const TASK_START = new RegExp(`^(${TASK_VERBS})\\b`, "i");
+
+const QUESTION_LABEL = /^(?:q\d+|question\s+\d+)\b/i;
+
+function stripBullet(s: string): string {
+  return s.replace(/^\s*(?:[-*+•]|\d+[.)]|\(\d+\))\s+/, "").trim();
+}
+
+// Classify one candidate: "question" and "task" become card units, null means
+// context (premise, acknowledgement, quoted prose) and is dropped.
+function classify(raw: string): "question" | "task" | null {
+  const text = cleanQuestion(raw);
+  if (!hasContent(text)) return null;
+  if (mask(text).includes("?")) return "question";
+  const body = stripBullet(text);
+  if (!body) return null;
+  if (QUESTION_LABEL.test(body)) return "question";
+  if (QUESTION_START.test(body)) return "question";
+  if (TASK_START.test(body)) return "task";
+  return null;
+}
+
 // A leading escape marker means "don't split this message". Returns the text
 // with the marker stripped, or null when the message has no escape marker.
 // `!` and `|` only: a leading `>` is a blockquote, not an escape.
@@ -69,6 +123,28 @@ export function stripEscapeMarker(text: string): string | null {
   return trimmed.slice(m[0].length).trimStart();
 }
 
+function pushParagraph(para: string, units: string[]) {
+  const masked = mask(para);
+  const marks: number[] = [];
+  for (let i = 0; i < masked.length; i++) {
+    if (masked[i] === "?") marks.push(i);
+  }
+
+  if (marks.length === 0) {
+    if (classify(para)) units.push(cleanQuestion(para));
+    return;
+  }
+
+  let cursor = 0;
+  for (const mark of marks) {
+    const chunk = para.slice(cursor, mark + 1);
+    if (classify(chunk)) units.push(cleanQuestion(chunk));
+    cursor = mark + 1;
+  }
+  const tail = para.slice(cursor);
+  if (classify(tail)) units.push(cleanQuestion(tail));
+}
+
 export function splitQuestions(text: string): string[] {
   const units: string[] = [];
 
@@ -77,40 +153,16 @@ export function splitQuestions(text: string): string[] {
     if (!para.trim()) continue;
     if (isBlockquote(para)) continue;
 
-    const masked = mask(para);
-    const marks: number[] = [];
-    for (let i = 0; i < masked.length; i++) {
-      if (masked[i] === "?") marks.push(i);
-    }
-
-    const paraUnits: string[] = [];
-    if (marks.length === 0) {
-      // No `?`: the whole paragraph is one ask, never dropped.
-      const unit = cleanQuestion(para);
-      if (hasContent(unit)) paraUnits.push(unit);
-    } else {
-      let cursor = 0;
-      for (const mark of marks) {
-        const unit = cleanQuestion(para.slice(cursor, mark + 1));
-        if (hasContent(unit)) paraUnits.push(unit);
-        cursor = mark + 1;
+    const items = listItems(para);
+    if (items) {
+      for (const item of items) {
+        if (classify(item)) units.push(cleanQuestion(item));
       }
-      // Text after the last mark is an ask in its own right.
-      const tail = cleanQuestion(para.slice(cursor));
-      if (hasContent(tail)) paraUnits.push(tail);
+      continue;
     }
 
-    // Fail-loud valve: a paragraph with real content that produced no unit
-    // means the splitter could drop an ask. Refuse to split instead.
-    if (paraUnits.length === 0 && hasContent(cleanQuestion(para))) {
-      return [text.trim()];
-    }
-    units.push(...paraUnits);
+    pushParagraph(para, units);
   }
 
-  if (units.length === 0) {
-    const t = text.trim();
-    return t ? [t] : [];
-  }
   return units;
 }
