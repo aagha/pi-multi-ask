@@ -29,7 +29,7 @@ function hasContent(unit: string): boolean {
 // a multi-line question stays intact.
 function cleanQuestion(s: string): string {
   return s
-    .replace(/[│─╭╮╰╯]/g, " ")
+    .replace(/[│┃─━═╭╮╰╯]/g, " ")
     .replace(/^\s*(?:[-*+•]|\d+[.)]|\(\d+\))\s+/, "")
     .replace(/^\s*q\d+\s*[:.)·-]\s*/i, "")
     .replace(/[ \t]+/g, " ")

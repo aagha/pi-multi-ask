@@ -132,6 +132,18 @@ test("copied card border chars and qN prefix are stripped", () => {
   ]);
 });
 
+test("heavy horizontal card border is stripped from list items", () => {
+  const text = [
+    "- do x: read projects/pi-multi-ask/splitter.ts ━",
+    "- what does classify return for a preamble? ━",
+    "- acknowledgement",
+  ].join("\n");
+  expect(splitQuestions(text)).toEqual([
+    "do x: read projects/pi-multi-ask/splitter.ts",
+    "what does classify return for a preamble?",
+  ]);
+});
+
 test("stray fence marker is dropped", () => {
   const text = "```\n   did you commit it?\n   it loads by default?";
   expect(splitQuestions(text)).toEqual([

@@ -64,7 +64,7 @@ To skip splitting, start the message with `!` or `|`:
 ## Development
 
 ```bash
-bun test          # 27 tests (splitter + card)
+bun test          # 28 tests (splitter + card)
 bun run demo      # print the cards in your terminal
 bun run screenshot # regenerate assets/cards.png
 ```
