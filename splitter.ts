@@ -1,9 +1,11 @@
-// Deterministic question splitter. A unit is text ending in a top-level `?`.
-// A `?` inside a URL or a quoted string is not a split point. Fenced and stray
-// ``` / ~~~ lines are dropped, not treated as code, so a message pasted inside
-// a fence still splits. A blank-line-separated preamble or trailing line (like
-// "reloaded") is dropped. A multi-line question (no blank line between its
-// parts) stays one unit.
+// Deterministic question splitter. Each blank-line-separated paragraph is one
+// ask; a paragraph containing top-level `?` marks splits at each mark (a `?`
+// inside a URL or a quoted string is not a split point, and blockquote `>`
+// paragraphs are context, never asks). A `?`-less paragraph is one whole unit,
+// and any text after the last mark becomes its own unit, so an ask with no `?`
+// is never silently dropped. Fenced and stray ``` / ~~~ lines are dropped, not
+// treated as code, so a message pasted inside a fence still splits. A
+// multi-line question (no blank line between its parts) stays one unit.
 
 const SENTINEL = "\u0000";
 
@@ -36,44 +38,79 @@ function cleanQuestion(s: string): string {
     .trim();
 }
 
-// Start of the paragraph (after the last blank line) containing `mark`, so a
-// standalone preamble line before the first question is not joined to it.
-function paragraphStart(text: string, mark: number): number {
-  const before = text.slice(0, mark);
+// Split the message into blank-line-separated paragraphs with their offsets.
+function paragraphs(text: string): { start: number; end: number }[] {
   const re = /\n[ \t]*\n/g;
-  let end = 0;
+  const out: { start: number; end: number }[] = [];
+  let start = 0;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(before)) !== null) end = m.index + m[0].length;
-  return end;
+  while ((m = re.exec(text)) !== null) {
+    out.push({ start, end: m.index });
+    start = m.index + m[0].length;
+  }
+  out.push({ start, end: text.length });
+  return out;
+}
+
+// A paragraph whose every non-blank line is a markdown blockquote is context
+// (quoted text), never an ask.
+function isBlockquote(para: string): boolean {
+  const lines = para.split("\n").filter((l) => l.trim().length > 0);
+  return lines.length > 0 && lines.every((l) => /^\s*>/.test(l));
 }
 
 // A leading escape marker means "don't split this message". Returns the text
 // with the marker stripped, or null when the message has no escape marker.
+// `!` and `|` only: a leading `>` is a blockquote, not an escape.
 export function stripEscapeMarker(text: string): string | null {
   const trimmed = text.trimStart();
-  const m = trimmed.match(/^[!|]|^>+/);
+  const m = trimmed.match(/^[!|]/);
   if (!m) return null;
   return trimmed.slice(m[0].length).trimStart();
 }
 
 export function splitQuestions(text: string): string[] {
-  const masked = mask(text);
-  const marks: number[] = [];
-  for (let i = 0; i < masked.length; i++) {
-    if (masked[i] === "?") marks.push(i);
-  }
-  if (marks.length === 0) {
-    const t = text.trim();
-    return t ? [t] : [];
+  const units: string[] = [];
+
+  for (const { start, end } of paragraphs(text)) {
+    const para = text.slice(start, end);
+    if (!para.trim()) continue;
+    if (isBlockquote(para)) continue;
+
+    const masked = mask(para);
+    const marks: number[] = [];
+    for (let i = 0; i < masked.length; i++) {
+      if (masked[i] === "?") marks.push(i);
+    }
+
+    const paraUnits: string[] = [];
+    if (marks.length === 0) {
+      // No `?`: the whole paragraph is one ask, never dropped.
+      const unit = cleanQuestion(para);
+      if (hasContent(unit)) paraUnits.push(unit);
+    } else {
+      let cursor = 0;
+      for (const mark of marks) {
+        const unit = cleanQuestion(para.slice(cursor, mark + 1));
+        if (hasContent(unit)) paraUnits.push(unit);
+        cursor = mark + 1;
+      }
+      // Text after the last mark is an ask in its own right.
+      const tail = cleanQuestion(para.slice(cursor));
+      if (hasContent(tail)) paraUnits.push(tail);
+    }
+
+    // Fail-loud valve: a paragraph with real content that produced no unit
+    // means the splitter could drop an ask. Refuse to split instead.
+    if (paraUnits.length === 0 && hasContent(cleanQuestion(para))) {
+      return [text.trim()];
+    }
+    units.push(...paraUnits);
   }
 
-  const units: string[] = [];
-  for (let i = 0; i < marks.length; i++) {
-    // A unit ends at its `?`. The first unit starts at its paragraph (dropping a
-    // blank-line-separated preamble); later units start right after the previous `?`.
-    const start = i === 0 ? paragraphStart(text, marks[0]) : marks[i - 1] + 1;
-    const unit = cleanQuestion(text.slice(start, marks[i] + 1));
-    if (hasContent(unit)) units.push(unit);
+  if (units.length === 0) {
+    const t = text.trim();
+    return t ? [t] : [];
   }
   return units;
 }

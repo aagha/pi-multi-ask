@@ -84,7 +84,7 @@ export default function (pi: ExtensionAPI) {
       };
     }
 
-    // Escape hatch: a leading `!`, `|`, or one-or-more `>` means "don't split".
+    // Escape hatch: a leading `!` or `|` means "don't split".
     const escaped = stripEscapeMarker(event.text);
     if (escaped !== null) return { action: "transform", text: escaped };
 

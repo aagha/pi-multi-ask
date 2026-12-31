@@ -23,16 +23,46 @@ test("multi-line question stays one unit", () => {
   ]);
 });
 
-test("trailing non-question text is dropped", () => {
+test("trailing non-question text becomes its own unit", () => {
   expect(splitQuestions("Is it running?\nshow me the logs")).toEqual([
     "Is it running?",
+    "show me the logs",
   ]);
 });
 
-test("leading standalone statement is dropped", () => {
+test("leading standalone statement becomes its own unit", () => {
   expect(splitQuestions("reloaded\n\nwhich dir are we working in?")).toEqual([
+    "reloaded",
     "which dir are we working in?",
   ]);
+});
+
+test("question-less imperative and declarative asks are never dropped", () => {
+  const text = [
+    "examine /home/aagha/code/claude/projects/c1-c7-candles and see if it's structured like this",
+    "",
+    "i have a problem on a project using Hermes where I'm using deepseek flash and want to switch to pro. I want to see if there's a way to switch back and forth.",
+    "",
+    "is there an existing skill out there already aimed at this?",
+    "",
+    "how would we structure this so we don't have doc drift?",
+  ].join("\n");
+  expect(splitQuestions(text)).toEqual([
+    "examine /home/aagha/code/claude/projects/c1-c7-candles and see if it's structured like this",
+    "i have a problem on a project using Hermes where I'm using deepseek flash and want to switch to pro. I want to see if there's a way to switch back and forth.",
+    "is there an existing skill out there already aimed at this?",
+    "how would we structure this so we don't have doc drift?",
+  ]);
+});
+
+test("blockquote paragraphs are context, never questions", () => {
+  const text = "> was this answered?\n\ndid this get answered?";
+  expect(splitQuestions(text)).toEqual(["did this get answered?"]);
+});
+
+test("a message that starts with a blockquote still splits", () => {
+  const text = "> quoted text here?\n\nexamine the folder\n\nis it structured like this?";
+  expect(splitQuestions(text)).toEqual(["examine the folder", "is it structured like this?"]);
 });
 
 test("URL query string does not split", () => {
@@ -82,9 +112,12 @@ test("stray fence marker is dropped", () => {
 test("escape markers are stripped", () => {
   expect(stripEscapeMarker("!feedback?")).toBe("feedback?");
   expect(stripEscapeMarker("|feedback?")).toBe("feedback?");
-  expect(stripEscapeMarker(">feedback?")).toBe("feedback?");
-  expect(stripEscapeMarker(">>>feedback?")).toBe("feedback?");
   expect(stripEscapeMarker("   !feedback?")).toBe("feedback?");
+});
+
+test("a leading blockquote is not an escape marker", () => {
+  expect(stripEscapeMarker(">feedback?")).toBeNull();
+  expect(stripEscapeMarker(">>>feedback?")).toBeNull();
 });
 
 test("no escape marker returns null", () => {
