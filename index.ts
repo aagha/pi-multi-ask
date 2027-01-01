@@ -111,26 +111,50 @@ class RunningRow {
       if (ci >= 0) this.root.children.splice(ci, 1);
     }
     this.root = root;
-    const cur = root.entries.findIndex((e) => e.component === this);
+    // Already attached: leave the position alone. Other top rows (sticky,
+    // detached-agents) attach at the same index, and re-asserting our index
+    // every frame fights them in an infinite splice/render loop.
+    if (root.entries.some((e) => e.component === this)) return;
     const sticky = root.entries.findIndex(
       (e) => ((e.component as { constructor?: { name?: string } })?.constructor?.name || "").includes("StickyMessageBar"),
     );
     const desired = sticky >= 0 ? sticky + 1 : 0;
-    if (cur === desired) return;
-    if (cur >= 0) {
-      root.entries.splice(cur, 1);
-      const ci = root.children.indexOf(this);
-      if (ci >= 0) root.children.splice(ci, 1);
-    }
     root.entries.splice(desired, 0, { component: this, basis: "auto", grow: 0, shrink: 0, minSize: 0 });
     root.children.splice(desired, 0, this);
     tui.requestRender?.();
   }
 
   render(width: number): string[] {
-    this.ensureAttached();
     if (!runningDetails.length) return [];
     return runningDetails.map((d) => buildDeferredRow(d, this.theme, width, "running in background"));
+  }
+}
+
+let reconcileTimer: ReturnType<typeof setInterval> | null = null;
+
+function startReconcile(): void {
+  if (reconcileTimer) return;
+  reconcileTimer = setInterval(() => {
+    if (!runningRow || !runningDetails.length) return;
+    runningRow.ensureAttached();
+    runningRow.requestRender();
+  }, 1000);
+  reconcileTimer.unref?.();
+}
+
+function installRunningWidget(ctx: ExtensionContext): void {
+  if (ctx.mode !== "tui") return;
+  try {
+    ctx.ui.setWidget("pi-multi-ask-running", (tui, theme) => {
+      const row = new RunningRow(theme);
+      row.setTui(tui);
+      runningRow = row;
+      row.ensureAttached();
+      return { render: () => [], invalidate: () => {} };
+    });
+    startReconcile();
+  } catch {
+    // No UI (print mode) or stale ctx.
   }
 }
 
@@ -145,18 +169,11 @@ function refreshRunningIndicator(ctx: ExtensionContext): void {
       }
       return;
     }
+    if (!runningRow) installRunningWidget(ctx);
     if (runningRow) {
       runningRow.ensureAttached();
       runningRow.requestRender();
-      return;
     }
-    ctx.ui.setWidget("pi-multi-ask-running", (tui, theme) => {
-      const row = new RunningRow(theme);
-      row.setTui(tui);
-      runningRow = row;
-      row.ensureAttached();
-      return { render: () => [], invalidate: () => {} };
-    });
   } catch {
     // No UI (print mode) or stale ctx.
   }
@@ -191,13 +208,30 @@ export default function (pi: ExtensionAPI) {
     }, ADVANCE_MS);
   }
 
+  pi.on("session_start", (_event, ctx) => {
+    runningDetails = [];
+    installRunningWidget(ctx);
+  });
+
   // "reload", "quit" and session replacement all tear this instance down. A
   // live advance timer must go with it, or it fires into a stale pi.
   pi.on("session_shutdown", (_event, ctx) => {
     cancelAdvance();
+    if (reconcileTimer) {
+      clearInterval(reconcileTimer);
+      reconcileTimer = null;
+    }
     batch = null;
     nudges = 0;
-    refreshRunningIndicator(ctx);
+    runningDetails = [];
+    if (runningRow) {
+      runningRow.detach();
+      runningRow.requestRender();
+    }
+    runningRow = null;
+    try {
+      ctx.ui.setWidget("pi-multi-ask-running", undefined);
+    } catch {}
   });
 
   // Watchdog: a batch unit whose turn ended without deliver_answer would leave
