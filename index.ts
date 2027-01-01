@@ -33,17 +33,17 @@ function nextQueued(): Unit | null {
   return batch?.units.find((u) => u.status === "queued") ?? null;
 }
 
-// Persistent widget above the editor while any deferred unit is running; cleared
-// as soon as none remain (or the batch is cancelled).
+// Persistent header at the top of the TUI while any deferred unit is running;
+// cleared as soon as none remain (or the batch is cancelled).
 function refreshRunningIndicator(ctx: ExtensionContext) {
   try {
     const running = batch?.units.filter((u) => u.status === "running") ?? [];
     if (!running.length) {
-      ctx.ui.setWidget("pi-multi-ask-running", undefined);
+      ctx.ui.setHeader(undefined);
       return;
     }
     const details = running.map((u) => ({ unitId: u.id, note: u.note }));
-    ctx.ui.setWidget("pi-multi-ask-running", (_tui, theme) => new DeferredRows(details, theme, "running in background"));
+    ctx.ui.setHeader((_tui, theme) => new DeferredRows(details, theme, "running in background"));
   } catch {
     // No UI (print mode) or stale ctx.
   }
