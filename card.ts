@@ -29,23 +29,46 @@ export interface CardTheme {
 
 const ANSI_INVERSE = (s: string) => `\x1b[7m${s}\x1b[27m`;
 
-export function buildDeferredRow(d: DeferredDetails, theme: CardTheme, width: number): string {
+export function buildDeferredRow(
+  d: DeferredDetails,
+  theme: CardTheme,
+  width: number,
+  label = "deferred",
+): string {
   const w = Math.max(1, width);
-  let text = ` ${d.unitId} deferred${d.note ? ` · ${d.note}` : ""}`;
-  if (text.length > w) text = text.slice(0, w);
-  text = text.padEnd(w);
-  const styled = theme.fg("warning", text);
-  return (theme.inverse ?? ANSI_INVERSE)(styled);
+  const labelText = `${d.unitId} ${label}`;
+  const plain = ` ${labelText}${d.note ? ` · ${d.note}` : ""}`;
+  const clipped = plain.length > w ? plain.slice(0, w) : plain;
+  const shownLabel = clipped.length <= 1 ? "" : clipped.slice(1, Math.min(clipped.length, 1 + labelText.length));
+  const rest = clipped.slice(1 + shownLabel.length);
+  const pad = " ".repeat(Math.max(0, w - clipped.length));
+  const styled = ` ${theme.bold(shownLabel)}${rest}${pad}`;
+  return (theme.inverse ?? ANSI_INVERSE)(theme.fg("warning", styled));
 }
 
 export class DeferredRow implements Component {
   constructor(
     private readonly details: DeferredDetails,
     private readonly theme: CardTheme,
+    private readonly label?: string,
   ) {}
 
   render(width: number): string[] {
-    return [buildDeferredRow(this.details, this.theme, width)];
+    return [buildDeferredRow(this.details, this.theme, width, this.label)];
+  }
+
+  invalidate(): void {}
+}
+
+export class DeferredRows implements Component {
+  constructor(
+    private readonly details: DeferredDetails[],
+    private readonly theme: CardTheme,
+    private readonly label?: string,
+  ) {}
+
+  render(width: number): string[] {
+    return this.details.map((d) => buildDeferredRow(d, this.theme, width, this.label));
   }
 
   invalidate(): void {}

@@ -48,7 +48,7 @@ is the urlshort service running? what port does it bind? which unit restarts it?
 
 Each question is answered in its own card, in order. After each card there is a short pause: reply to steer the next question (your reply becomes context), say `next` to advance now, or do nothing and it auto-advances.
 
-If an item needs a long-running command, the model launches it in the background and calls `defer_unit` instead of waiting. The deferred item shows a single orange inverse row (`q2 deferred · <note>`) and the batch moves on to the next queued item. When the background job finishes, the model calls `deliver_answer` for that unit and its answer card replaces the row, marked `(deferred)`.
+If an item needs a long-running command, the model launches it in the background and calls `defer_unit` instead of waiting. The deferred item shows a single orange inverse row (`q2 deferred · <note>`, with `q2 deferred` in bold) and the batch moves on to the next queued item. While the job runs, a persistent widget above the editor shows `q2 running in background · <note>` and clears when it finishes. When the background job finishes, the model calls `deliver_answer` for that unit and its answer card replaces the row, marked `(deferred)`.
 
 To skip splitting, start the message with `!` or `|`:
 
@@ -79,7 +79,7 @@ Tradeoffs:
 ## Development
 
 ```bash
-bun test          # 32 tests (splitter + card)
+bun test          # 34 tests (splitter + card)
 bun run demo      # print the cards in your terminal
 bun run screenshot # regenerate assets/cards.png
 ```

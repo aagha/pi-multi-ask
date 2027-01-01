@@ -1,8 +1,8 @@
-import { getMarkdownTheme, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { getMarkdownTheme, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { splitQuestions, stripEscapeMarker } from "./splitter";
-import { Card, DeferredRow, type AnswerDetails, type DeferredDetails } from "./card";
+import { Card, DeferredRow, DeferredRows, type AnswerDetails, type DeferredDetails } from "./card";
 
 interface Unit {
   id: string;
@@ -31,6 +31,22 @@ function cancelAdvance() {
 
 function nextQueued(): Unit | null {
   return batch?.units.find((u) => u.status === "queued") ?? null;
+}
+
+// Persistent widget above the editor while any deferred unit is running; cleared
+// as soon as none remain (or the batch is cancelled).
+function refreshRunningIndicator(ctx: ExtensionContext) {
+  try {
+    const running = batch?.units.filter((u) => u.status === "running") ?? [];
+    if (!running.length) {
+      ctx.ui.setWidget("pi-multi-ask-running", undefined);
+      return;
+    }
+    const details = running.map((u) => ({ unitId: u.id, note: u.note }));
+    ctx.ui.setWidget("pi-multi-ask-running", (_tui, theme) => new DeferredRows(details, theme, "running in background"));
+  } catch {
+    // No UI (print mode) or stale ctx.
+  }
 }
 
 const NEXT_CMD = /^(next|continue|go|n)$/i;
@@ -64,10 +80,11 @@ export default function (pi: ExtensionAPI) {
 
   // "reload", "quit" and session replacement all tear this instance down. A
   // live advance timer must go with it, or it fires into a stale pi.
-  pi.on("session_shutdown", () => {
+  pi.on("session_shutdown", (_event, ctx) => {
     cancelAdvance();
     batch = null;
     nudges = 0;
+    refreshRunningIndicator(ctx);
   });
 
   // Watchdog: a batch unit whose turn ended without deliver_answer would leave
@@ -110,6 +127,7 @@ export default function (pi: ExtensionAPI) {
       cancelAdvance();
       batch = null;
       nudges = 0;
+      refreshRunningIndicator(ctx);
       ctx.ui.notify("pi-multi-ask: batch cancelled.", "info");
       return { action: "handled" };
     }
@@ -181,7 +199,7 @@ export default function (pi: ExtensionAPI) {
       unitId: Type.String({ description: "The question id, e.g. q1" }),
       answer: Type.String({ description: "The full answer text for this question" }),
     }),
-    async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       const noBatch = (msg: string): { content: { type: string; text: string }[]; details: AnswerDetails } => ({
         content: [{ type: "text", text: msg }],
         details: { unitId: "", question: "", answer: "", answered: 0, total: 0, nextId: null },
@@ -204,6 +222,7 @@ export default function (pi: ExtensionAPI) {
       const total = batch.units.length;
       const next = nextQueued();
       const running = batch.units.filter((u) => u.status === "running");
+      refreshRunningIndicator(ctx);
 
       const details: AnswerDetails = {
         unitId: unit.id,
@@ -264,7 +283,7 @@ export default function (pi: ExtensionAPI) {
       unitId: Type.String({ description: "The question id to defer, e.g. q2" }),
       note: Type.Optional(Type.String({ description: "Short note, e.g. the background job id" })),
     }),
-    async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       const errorResult = (msg: string): { content: { type: string; text: string }[]; details: DeferredDetails } => ({
         content: [{ type: "text", text: msg }],
         details: { unitId: "" },
@@ -283,6 +302,7 @@ export default function (pi: ExtensionAPI) {
       unit.status = "running";
       unit.note = params.note;
       nudges = 0;
+      refreshRunningIndicator(ctx);
 
       const next = nextQueued();
       if (next) scheduleAdvance();

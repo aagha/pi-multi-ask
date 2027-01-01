@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import type { MarkdownTheme } from "@earendil-works/pi-tui";
-import { buildCardLines, buildDeferredRow } from "./card";
+import { buildCardLines, buildDeferredRow, DeferredRows } from "./card";
 
 const plain = {
   fg: (_c: string, s: string) => s,
@@ -10,7 +10,7 @@ const plain = {
 
 const inverseMarked = {
   fg: (c: string, s: string) => `<${c}>${s}</${c}>`,
-  bold: (s: string) => s,
+  bold: (s: string) => `<b>${s}</b>`,
   inverse: (s: string) => `<inv>${s}</inv>`,
 };
 
@@ -123,9 +123,10 @@ test("whitespace-only answer renders deterministically", () => {
   ]);
 });
 
-test("deferred row is one orange inverse line with id and note", () => {
+test("deferred row is one orange inverse line with bold label and note", () => {
   const row = buildDeferredRow({ unitId: "q2", note: "sleep 45" }, inverseMarked, 40);
-  expect(row).toBe(`<inv><warning>${" q2 deferred · sleep 45".padEnd(40)}</warning></inv>`);
+  const pad = " ".repeat(40 - 23);
+  expect(row).toBe(`<inv><warning> <b>q2 deferred</b> · sleep 45${pad}</warning></inv>`);
   expect(row).not.toContain("\n");
 });
 
@@ -152,4 +153,21 @@ test("deferred card marks the answer as deferred in its status line", () => {
   };
   const lines = buildCardLines(d, plain, plainMarkdownTheme, 40);
   expect(lines[5]).toContain("[2 of 2 answered] (deferred)");
+});
+
+test("running indicator uses the custom label", () => {
+  const row = buildDeferredRow({ unitId: "q2", note: "job 1" }, plain, 40, "running in background");
+  expect(row).toBe(" q2 running in background · job 1".padEnd(40));
+});
+
+test("DeferredRows renders one line per running unit", () => {
+  const c = new DeferredRows(
+    [{ unitId: "q2", note: "job 1" }, { unitId: "q5" }],
+    plain,
+    "running in background",
+  );
+  expect(c.render(40)).toEqual([
+    " q2 running in background · job 1".padEnd(40),
+    " q5 running in background".padEnd(40),
+  ]);
 });
