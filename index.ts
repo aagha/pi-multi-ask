@@ -2,7 +2,7 @@ import { getMarkdownTheme, type ExtensionAPI, type ExtensionContext } from "@ear
 import { Container, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { splitQuestions, stripEscapeMarker } from "./splitter";
-import { Card, DeferredRow, DeferredRows, type AnswerDetails, type DeferredDetails } from "./card";
+import { Card, DeferredRow, buildDeferredRow, type AnswerDetails, type DeferredDetails } from "./card";
 
 interface Unit {
   id: string;
@@ -33,18 +33,130 @@ function nextQueued(): Unit | null {
   return batch?.units.find((u) => u.status === "queued") ?? null;
 }
 
-// Persistent widget above the editor while any deferred unit is running; cleared
-// as soon as none remain (or the batch is cancelled). setHeader() only replaces
-// the startup header in the transcript, so it does not show mid-session.
-function refreshRunningIndicator(ctx: ExtensionContext) {
+// Running indicator: a real layout row at the top of the transcript (same
+// StackRoot technique as detached-agents-widget), visible while any deferred
+// unit runs. setWidget alone only places above/below the editor, and setHeader
+// only replaces the startup header.
+interface StackEntry {
+  component: unknown;
+  basis: string;
+  grow: number;
+  shrink: number;
+  minSize: number;
+}
+interface StackRoot {
+  entries: StackEntry[];
+  children: unknown[];
+}
+interface TuiLike {
+  getMountedRoots?: () => unknown[];
+  children?: unknown[];
+  requestRender?: () => void;
+}
+interface ThemeLike {
+  fg(color: string, text: string): string;
+  bold(text: string): string;
+  inverse?(text: string): string;
+}
+
+let runningDetails: DeferredDetails[] = [];
+let runningRow: RunningRow | null = null;
+
+function findStackRoot(tui: unknown): StackRoot | undefined {
+  const internals = tui as TuiLike;
+  const roots =
+    typeof internals.getMountedRoots === "function" ? internals.getMountedRoots() : (internals.children ?? []);
+  for (const root of roots) {
+    const candidate = root as StackRoot;
+    if (Array.isArray(candidate.entries) && Array.isArray(candidate.children)) return candidate;
+  }
+  return undefined;
+}
+
+class RunningRow {
+  private tui: TuiLike | undefined;
+  private root: StackRoot | undefined;
+
+  constructor(private readonly theme: ThemeLike) {}
+
+  setTui(tui: TuiLike): void {
+    this.tui = tui;
+  }
+
+  invalidate(): void {}
+
+  detach(): void {
+    const root = this.root;
+    if (!root) return;
+    const i = root.entries.findIndex((e) => e.component === this);
+    if (i >= 0) root.entries.splice(i, 1);
+    const ci = root.children.indexOf(this);
+    if (ci >= 0) root.children.splice(ci, 1);
+    this.root = undefined;
+  }
+
+  requestRender(): void {
+    this.tui?.requestRender?.();
+  }
+
+  ensureAttached(): void {
+    const tui = this.tui;
+    if (!tui) return;
+    const root = findStackRoot(tui);
+    if (!root) return;
+    if (this.root && this.root !== root) {
+      const i = this.root.entries.findIndex((e) => e.component === this);
+      if (i >= 0) this.root.entries.splice(i, 1);
+      const ci = this.root.children.indexOf(this);
+      if (ci >= 0) this.root.children.splice(ci, 1);
+    }
+    this.root = root;
+    const cur = root.entries.findIndex((e) => e.component === this);
+    const sticky = root.entries.findIndex(
+      (e) => ((e.component as { constructor?: { name?: string } })?.constructor?.name || "").includes("StickyMessageBar"),
+    );
+    const desired = sticky >= 0 ? sticky + 1 : 0;
+    if (cur === desired) return;
+    if (cur >= 0) {
+      root.entries.splice(cur, 1);
+      const ci = root.children.indexOf(this);
+      if (ci >= 0) root.children.splice(ci, 1);
+    }
+    root.entries.splice(desired, 0, { component: this, basis: "auto", grow: 0, shrink: 0, minSize: 0 });
+    root.children.splice(desired, 0, this);
+    tui.requestRender?.();
+  }
+
+  render(width: number): string[] {
+    this.ensureAttached();
+    if (!runningDetails.length) return [];
+    return runningDetails.map((d) => buildDeferredRow(d, this.theme, width, "running in background"));
+  }
+}
+
+function refreshRunningIndicator(ctx: ExtensionContext): void {
   try {
     const running = batch?.units.filter((u) => u.status === "running") ?? [];
-    if (!running.length) {
-      ctx.ui.setWidget("pi-multi-ask-running", undefined);
+    runningDetails = running.map((u) => ({ unitId: u.id, note: u.note }));
+    if (!runningDetails.length) {
+      if (runningRow) {
+        runningRow.detach();
+        runningRow.requestRender();
+      }
       return;
     }
-    const details = running.map((u) => ({ unitId: u.id, note: u.note }));
-    ctx.ui.setWidget("pi-multi-ask-running", (_tui, theme) => new DeferredRows(details, theme, "running in background"));
+    if (runningRow) {
+      runningRow.ensureAttached();
+      runningRow.requestRender();
+      return;
+    }
+    ctx.ui.setWidget("pi-multi-ask-running", (tui, theme) => {
+      const row = new RunningRow(theme);
+      row.setTui(tui);
+      runningRow = row;
+      row.ensureAttached();
+      return { render: () => [], invalidate: () => {} };
+    });
   } catch {
     // No UI (print mode) or stale ctx.
   }
