@@ -1,6 +1,6 @@
 {
   "name": "pi-multi-ask",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Split one multi-question message into per-question answer cards for the pi coding agent, with auto-advance, mid-flight steering, and escape markers.",
   "type": "module",
   "license": "MIT",
