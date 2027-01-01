@@ -120,12 +120,11 @@ export default function (pi: ExtensionAPI) {
       nudges = 0;
       const next = nextQueued();
       if (!next) {
-        const running = batch.units.filter((u) => u.status === "running");
-        ctx.ui.notify(
-          `pi-multi-ask: waiting on deferred ${running.map((u) => u.id).join(", ")}. Send "!cancel" to drop the batch.`,
-          "info",
-        );
-        return { action: "handled" };
+        // Only deferred units remain. Never swallow what the user typed: let the
+        // message through so it stays visible and gets answered while the timed
+        // task finishes in the background. The batch state is kept for the late
+        // deliver_answer.
+        return { action: "continue" };
       }
 
       if (NEXT_CMD.test(event.text.trim())) {
@@ -146,6 +145,17 @@ export default function (pi: ExtensionAPI) {
 
     const units = splitQuestions(event.text);
     if (units.length < 2) return { action: "continue" };
+
+    // A deferred unit may still be running from an earlier batch. Don't
+    // overwrite that batch with a new split; answer this message as typed.
+    if (batch) {
+      const running = batch.units.filter((u) => u.status === "running");
+      ctx.ui.notify(
+        `pi-multi-ask: deferred ${running.map((u) => u.id).join(", ")} still running; answering this message without splitting. Send "!cancel" to drop the batch.`,
+        "info",
+      );
+      return { action: "continue" };
+    }
 
     batch = { units: units.map((text, i) => ({ id: `q${i + 1}`, text, status: "queued" })) };
     nudges = 0;

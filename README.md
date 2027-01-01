@@ -62,7 +62,7 @@ To skip splitting, start the message with `!` or `|`:
 - The `deliver_answer` tool renders one card per answer, then ends the turn.
 - The `defer_unit` tool marks an ask `running` with an optional note and advances to the next queued ask straight away; the deferred unit's card is rendered later when `deliver_answer` arrives for it, so answers can complete out of order without blocking the batch.
 - After a short pause the next ask is prompted; a reply in that window becomes steering.
-- A watchdog re-prompts an ask once if a turn settles without `deliver_answer` or `defer_unit`, then tells you to send `next` to retry or `!cancel` to drop the batch. A reply during an active batch steers the current ask; `!cancel` clears the batch (a background job already launched keeps running).
+- A watchdog re-prompts an ask once if a turn settles without `deliver_answer` or `defer_unit`, then tells you to send `next` to retry or `!cancel` to drop the batch. A reply during an active batch steers the current ask; `!cancel` clears the batch (a background job already launched keeps running). While only deferred units remain, your typed message is answered normally (visible in the transcript) and the batch stays alive for the late `deliver_answer`; a new multi-question message is not split until the batch finishes or is cancelled.
 - Cards wrap to the terminal width and show a `[n of N answered]` progress line; a deferred row is a single orange inverse line.
 
 ## Future: option B (parallel subagents)
