@@ -13,11 +13,42 @@ export interface AnswerDetails {
   answered: number;
   total: number;
   nextId: string | null;
+  deferred?: boolean;
+}
+
+export interface DeferredDetails {
+  unitId: string;
+  note?: string;
 }
 
 export interface CardTheme {
   fg(color: string, text: string): string;
   bold(text: string): string;
+  inverse?(text: string): string;
+}
+
+const ANSI_INVERSE = (s: string) => `\x1b[7m${s}\x1b[27m`;
+
+export function buildDeferredRow(d: DeferredDetails, theme: CardTheme, width: number): string {
+  const w = Math.max(1, width);
+  let text = ` ${d.unitId} deferred${d.note ? ` · ${d.note}` : ""}`;
+  if (text.length > w) text = text.slice(0, w);
+  text = text.padEnd(w);
+  const styled = theme.fg("warning", text);
+  return (theme.inverse ?? ANSI_INVERSE)(styled);
+}
+
+export class DeferredRow implements Component {
+  constructor(
+    private readonly details: DeferredDetails,
+    private readonly theme: CardTheme,
+  ) {}
+
+  render(width: number): string[] {
+    return [buildDeferredRow(this.details, this.theme, width)];
+  }
+
+  invalidate(): void {}
 }
 
 // Width-aware card. Content wraps to `width` so the border never overflows the
@@ -30,7 +61,7 @@ export function buildCardLines(
 ): string[] {
   const innerW = Math.max(1, width - 4);
   const headerText = `${d.unitId} · ${d.question}`;
-  const statusText = `[${d.answered} of ${d.total} answered]${d.nextId ? ` next: ${d.nextId}` : ""}`;
+  const statusText = `[${d.answered} of ${d.total} answered]${d.deferred ? " (deferred)" : ""}${d.nextId ? ` next: ${d.nextId}` : ""}`;
 
   const border = (s: string) => theme.fg("warning", s);
   const pad = (n: number) => " ".repeat(Math.max(0, n));

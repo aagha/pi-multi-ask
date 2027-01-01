@@ -1,10 +1,17 @@
 import { test, expect } from "bun:test";
 import type { MarkdownTheme } from "@earendil-works/pi-tui";
-import { buildCardLines } from "./card";
+import { buildCardLines, buildDeferredRow } from "./card";
 
 const plain = {
   fg: (_c: string, s: string) => s,
   bold: (s: string) => s,
+  inverse: (s: string) => s,
+};
+
+const inverseMarked = {
+  fg: (c: string, s: string) => `<${c}>${s}</${c}>`,
+  bold: (s: string) => s,
+  inverse: (s: string) => `<inv>${s}</inv>`,
 };
 
 const plainMarkdownTheme: MarkdownTheme = {
@@ -114,4 +121,35 @@ test("whitespace-only answer renders deterministically", () => {
     "│ [1 of 1 answered]          │",
     "╰────────────────────────────╯",
   ]);
+});
+
+test("deferred row is one orange inverse line with id and note", () => {
+  const row = buildDeferredRow({ unitId: "q2", note: "sleep 45" }, inverseMarked, 40);
+  expect(row).toBe(`<inv><warning>${" q2 deferred · sleep 45".padEnd(40)}</warning></inv>`);
+  expect(row).not.toContain("\n");
+});
+
+test("deferred row without a note shows just the defer label", () => {
+  const row = buildDeferredRow({ unitId: "q3" }, plain, 20);
+  expect(row).toBe(" q3 deferred        ");
+});
+
+test("deferred row truncates long notes to the width", () => {
+  const row = buildDeferredRow({ unitId: "q2", note: "a very long background job note" }, plain, 16);
+  expect(row.length).toBe(16);
+  expect(row.startsWith(" q2 deferred")).toBe(true);
+});
+
+test("deferred card marks the answer as deferred in its status line", () => {
+  const d = {
+    unitId: "q2",
+    question: "long task?",
+    answer: "done later",
+    answered: 2,
+    total: 2,
+    nextId: null,
+    deferred: true,
+  };
+  const lines = buildCardLines(d, plain, plainMarkdownTheme, 40);
+  expect(lines[5]).toContain("[2 of 2 answered] (deferred)");
 });

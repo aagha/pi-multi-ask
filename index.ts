@@ -2,12 +2,13 @@ import { getMarkdownTheme, type ExtensionAPI } from "@earendil-works/pi-coding-a
 import { Container, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { splitQuestions, stripEscapeMarker } from "./splitter";
-import { Card, type AnswerDetails } from "./card";
+import { Card, DeferredRow, type AnswerDetails, type DeferredDetails } from "./card";
 
 interface Unit {
   id: string;
   text: string;
-  status: "queued" | "done";
+  status: "queued" | "running" | "done";
+  note?: string;
 }
 
 interface Batch {
@@ -28,6 +29,10 @@ function cancelAdvance() {
   }
 }
 
+function nextQueued(): Unit | null {
+  return batch?.units.find((u) => u.status === "queued") ?? null;
+}
+
 const NEXT_CMD = /^(next|continue|go|n)$/i;
 
 export default function (pi: ExtensionAPI) {
@@ -46,7 +51,7 @@ export default function (pi: ExtensionAPI) {
         pi.sendMessage(
           {
             customType: "pi-multi-ask-advance",
-            content: `Answer ${next.id}: ${next.text}. Call deliver_answer with unitId "${next.id}".`,
+            content: `Answer ${next.id}: ${next.text}. Call deliver_answer with unitId "${next.id}". If this needs a long-running command, launch it with the background tool, then call defer_unit with unitId "${next.id}" and a short note, and stop.`,
             display: false,
           },
           { triggerTurn: true, deliverAs: "steer" },
@@ -86,7 +91,7 @@ export default function (pi: ExtensionAPI) {
       pi.sendMessage(
         {
           customType: "pi-multi-ask-nudge",
-          content: `Answer ${next.id}: ${next.text}. Call deliver_answer with unitId "${next.id}".`,
+          content: `Answer ${next.id}: ${next.text}. Call deliver_answer with unitId "${next.id}". If this needs a long-running command, launch it with the background tool, then call defer_unit with unitId "${next.id}" and a short note, and stop.`,
           display: false,
         },
         { triggerTurn: true, deliverAs: "steer" },
@@ -110,21 +115,28 @@ export default function (pi: ExtensionAPI) {
     }
 
     // Mid-batch: a batch is active and not finished. Treat input as "next" or steering.
-    if (batch && batch.units.some((u) => u.status === "queued")) {
+    if (batch && batch.units.some((u) => u.status === "queued" || u.status === "running")) {
       cancelAdvance();
       nudges = 0;
-      const next = batch.units.find((u) => u.status === "queued");
-      if (!next) return { action: "continue" };
+      const next = nextQueued();
+      if (!next) {
+        const running = batch.units.filter((u) => u.status === "running");
+        ctx.ui.notify(
+          `pi-multi-ask: waiting on deferred ${running.map((u) => u.id).join(", ")}. Send "!cancel" to drop the batch.`,
+          "info",
+        );
+        return { action: "handled" };
+      }
 
       if (NEXT_CMD.test(event.text.trim())) {
         return {
           action: "transform",
-          text: `Answer ${next.id}: ${next.text}. Call deliver_answer with unitId "${next.id}".`,
+          text: `Answer ${next.id}: ${next.text}. Call deliver_answer with unitId "${next.id}". If this needs a long-running command, launch it with the background tool, then call defer_unit with unitId "${next.id}" and a short note, and stop.`,
         };
       }
       return {
         action: "transform",
-        text: `Steering: ${event.text}\n\nAnswer ${next.id}: ${next.text}, incorporating the steering above. Call deliver_answer with unitId "${next.id}".`,
+        text: `Steering: ${event.text}\n\nAnswer ${next.id}: ${next.text}, incorporating the steering above. Call deliver_answer with unitId "${next.id}". If this needs a long-running command, launch it with the background tool, then call defer_unit with unitId "${next.id}" and a short note, and stop.`,
       };
     }
 
@@ -142,7 +154,7 @@ export default function (pi: ExtensionAPI) {
 
     return {
       action: "transform",
-      text: `${event.text}\n\nAnswer the ${units.length} items below one at a time. Answer ${first.id} now: call deliver_answer with unitId "${first.id}" and the complete answer. Then stop — do not answer the rest yet; each will be prompted separately.\n\nItems:\n${listing}`,
+      text: `${event.text}\n\nAnswer the ${units.length} items below one at a time. Answer ${first.id} now: call deliver_answer with unitId "${first.id}" and the complete answer. If ${first.id} needs a long-running command, launch it with the background tool, then call defer_unit with unitId "${first.id}" and a short note instead, and stop; the batch moves on to the next item. Then stop — do not answer the rest yet; each will be prompted separately.\n\nItems:\n${listing}`,
     };
   });
 
@@ -172,12 +184,16 @@ export default function (pi: ExtensionAPI) {
           `Unknown unitId "${params.unitId}". Valid: ${batch.units.map((u) => u.id).join(", ")}.`,
         );
       }
+      if (unit.status === "done") return noBatch(`${unit.id} is already answered.`);
 
+      const wasDeferred = unit.status === "running";
       unit.status = "done";
+      delete unit.note;
       nudges = 0;
       const answered = batch.units.filter((u) => u.status === "done").length;
       const total = batch.units.length;
-      const next = batch.units.find((u) => u.status === "queued") ?? null;
+      const next = nextQueued();
+      const running = batch.units.filter((u) => u.status === "running");
 
       const details: AnswerDetails = {
         unitId: unit.id,
@@ -186,6 +202,7 @@ export default function (pi: ExtensionAPI) {
         answered,
         total,
         nextId: next ? next.id : null,
+        deferred: wasDeferred,
       };
 
       if (next) {
@@ -194,6 +211,19 @@ export default function (pi: ExtensionAPI) {
           content: [{ type: "text", text: `${unit.id} answered.` }],
           details,
           terminate: true,
+        };
+      }
+
+      if (running.length) {
+        cancelAdvance();
+        return {
+          content: [
+            {
+              type: "text",
+              text: `${unit.id} answered. Waiting on deferred: ${running.map((u) => u.id).join(", ")}.`,
+            },
+          ],
+          details,
         };
       }
 
@@ -208,6 +238,67 @@ export default function (pi: ExtensionAPI) {
       const d = result.details as AnswerDetails;
       if (!d.unitId || !d.answer) return new Text("", 0, 0);
       return new Card(d, theme, getMarkdownTheme());
+    },
+  });
+
+  pi.registerTool({
+    name: "defer_unit",
+    label: "Defer unit",
+    description:
+      "Defer one question of a multi-question batch while a long task runs in the background. Call after launching the long task with the background tool. Marks the unit running and advances to the next queued unit immediately.",
+    promptSnippet: "Defer one split question while its long task runs in the background",
+    promptGuidelines: [
+      "In a multi-question batch, when a unit needs a long-running command, launch it with the background tool, then call defer_unit with that unitId and a short note (for example the job id). Do not call deliver_answer for it yet; call deliver_answer for that unitId when the background job finishes. After defer_unit, stop and let the next queued unit be prompted.",
+    ],
+    parameters: Type.Object({
+      unitId: Type.String({ description: "The question id to defer, e.g. q2" }),
+      note: Type.Optional(Type.String({ description: "Short note, e.g. the background job id" })),
+    }),
+    async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
+      const errorResult = (msg: string): { content: { type: string; text: string }[]; details: DeferredDetails } => ({
+        content: [{ type: "text", text: msg }],
+        details: { unitId: "" },
+      });
+
+      if (!batch) return errorResult("No active batch. Ask a new multi-question message.");
+      const unit = batch.units.find((u) => u.id === params.unitId);
+      if (!unit) {
+        return errorResult(
+          `Unknown unitId "${params.unitId}". Valid: ${batch.units.map((u) => u.id).join(", ")}.`,
+        );
+      }
+      if (unit.status === "done") return errorResult(`${unit.id} is already answered.`);
+      if (unit.status === "running") return errorResult(`${unit.id} is already deferred.`);
+
+      unit.status = "running";
+      unit.note = params.note;
+      nudges = 0;
+
+      const next = nextQueued();
+      if (next) scheduleAdvance();
+      else cancelAdvance();
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: next
+              ? `${unit.id} deferred${params.note ? ` (${params.note})` : ""}. Next: ${next.id}.`
+              : `${unit.id} deferred${params.note ? ` (${params.note})` : ""}.`,
+          },
+        ],
+        details: { unitId: unit.id, note: params.note },
+        terminate: true,
+      };
+    },
+    renderShell: "self",
+    renderCall(_args, _theme, _context) {
+      return new Container();
+    },
+    renderResult(result, _options, theme, _context) {
+      const d = result.details as DeferredDetails;
+      if (!d.unitId) return new Text("", 0, 0);
+      return new DeferredRow(d, theme);
     },
   });
 }
