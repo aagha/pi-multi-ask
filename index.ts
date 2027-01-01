@@ -99,6 +99,10 @@ class RunningRow {
     this.tui?.requestRender?.();
   }
 
+  isAttached(): boolean {
+    return !!this.root && this.root.entries.some((e) => e.component === this);
+  }
+
   ensureAttached(): void {
     const tui = this.tui;
     if (!tui) return;
@@ -150,7 +154,16 @@ function installRunningWidget(ctx: ExtensionContext): void {
       row.setTui(tui);
       runningRow = row;
       row.ensureAttached();
-      return { render: () => [], invalidate: () => {} };
+      // pi-bolt fullscreen exposes a StackRoot: the row is spliced at the top
+      // of the TUI and the widget slot stays empty. Upstream pi has no such
+      // root: fall back to rendering the same lines in the widget slot.
+      return {
+        render: (width: number) =>
+          row.isAttached() || !runningDetails.length
+            ? []
+            : runningDetails.map((d) => buildDeferredRow(d, theme, width, "running in background")),
+        invalidate: () => {},
+      };
     });
     startReconcile();
   } catch {
