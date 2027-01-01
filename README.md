@@ -59,6 +59,7 @@ To skip splitting, start the message with `!` or `|`:
 - The `input` handler splits the message into candidate asks, keeps only questions and tasks (context is dropped), and injects the list when at least two asks remain.
 - The `deliver_answer` tool renders one card per answer, then ends the turn.
 - After a short pause the next ask is prompted; a reply in that window becomes steering.
+- A watchdog re-prompts an ask once if a turn settles without `deliver_answer`, then tells you to send `next` to retry or `!cancel` to drop the batch. A reply during an active batch steers the current ask; `!cancel` clears the batch.
 - Cards wrap to the terminal width and show a `[n of N answered]` progress line.
 
 ## Development

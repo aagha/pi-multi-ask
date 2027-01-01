@@ -16,8 +16,10 @@ interface Batch {
 
 let batch: Batch | null = null;
 let advanceTimer: ReturnType<typeof setTimeout> | null = null;
+let nudges = 0;
 
 const ADVANCE_MS = 3000;
+const MAX_NUDGES = 1;
 
 function cancelAdvance() {
   if (advanceTimer) {
@@ -60,15 +62,57 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_shutdown", () => {
     cancelAdvance();
     batch = null;
+    nudges = 0;
+  });
+
+  // Watchdog: a batch unit whose turn ended without deliver_answer would leave
+  // the batch stuck and hijack later input. Re-prompt once, then tell the user
+  // how to retry or cancel. Skipped while the advance timer is armed (a normal
+  // deliver just happened) and after an aborted run.
+  pi.on("agent_settled", (_event, ctx) => {
+    if (!batch || advanceTimer) return;
+    const next = batch.units.find((u) => u.status === "queued");
+    if (!next) return;
+    if (_event.aborted) return;
+    if (nudges >= MAX_NUDGES) {
+      ctx.ui.notify(
+        `pi-multi-ask: ${next.id} stalled. Send "next" to retry or "!cancel" to drop the batch.`,
+        "warning",
+      );
+      return;
+    }
+    nudges++;
+    try {
+      pi.sendMessage(
+        {
+          customType: "pi-multi-ask-nudge",
+          content: `Answer ${next.id}: ${next.text}. Call deliver_answer with unitId "${next.id}".`,
+          display: false,
+        },
+        { triggerTurn: true, deliverAs: "steer" },
+      );
+    } catch {
+      // Stale after a reload.
+    }
   });
 
   pi.on("input", async (event, ctx) => {
     if (event.source !== "interactive" && event.source !== "rpc") return { action: "continue" };
     if (event.streamingBehavior) return { action: "continue" };
 
+    // Cancel an active batch before the mid-batch branch hijacks the input.
+    if (batch && /^!(cancel|stop|abort)$/i.test(event.text.trim())) {
+      cancelAdvance();
+      batch = null;
+      nudges = 0;
+      ctx.ui.notify("pi-multi-ask: batch cancelled.", "info");
+      return { action: "handled" };
+    }
+
     // Mid-batch: a batch is active and not finished. Treat input as "next" or steering.
     if (batch && batch.units.some((u) => u.status === "queued")) {
       cancelAdvance();
+      nudges = 0;
       const next = batch.units.find((u) => u.status === "queued");
       if (!next) return { action: "continue" };
 
@@ -92,6 +136,7 @@ export default function (pi: ExtensionAPI) {
     if (units.length < 2) return { action: "continue" };
 
     batch = { units: units.map((text, i) => ({ id: `q${i + 1}`, text, status: "queued" })) };
+    nudges = 0;
     const listing = batch.units.map((u) => `${u.id}: ${u.text}`).join("\n");
     const first = batch.units[0];
 
@@ -129,6 +174,7 @@ export default function (pi: ExtensionAPI) {
       }
 
       unit.status = "done";
+      nudges = 0;
       const answered = batch.units.filter((u) => u.status === "done").length;
       const total = batch.units.length;
       const next = batch.units.find((u) => u.status === "queued") ?? null;
