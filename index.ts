@@ -33,17 +33,18 @@ function nextQueued(): Unit | null {
   return batch?.units.find((u) => u.status === "queued") ?? null;
 }
 
-// Persistent header at the top of the TUI while any deferred unit is running;
-// cleared as soon as none remain (or the batch is cancelled).
+// Persistent widget above the editor while any deferred unit is running; cleared
+// as soon as none remain (or the batch is cancelled). setHeader() only replaces
+// the startup header in the transcript, so it does not show mid-session.
 function refreshRunningIndicator(ctx: ExtensionContext) {
   try {
     const running = batch?.units.filter((u) => u.status === "running") ?? [];
     if (!running.length) {
-      ctx.ui.setHeader(undefined);
+      ctx.ui.setWidget("pi-multi-ask-running", undefined);
       return;
     }
     const details = running.map((u) => ({ unitId: u.id, note: u.note }));
-    ctx.ui.setHeader((_tui, theme) => new DeferredRows(details, theme, "running in background"));
+    ctx.ui.setWidget("pi-multi-ask-running", (_tui, theme) => new DeferredRows(details, theme, "running in background"));
   } catch {
     // No UI (print mode) or stale ctx.
   }
